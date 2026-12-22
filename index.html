@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lunes Glücksrad</title>
+<meta name="claude:search" content="Glücksrad-App zum Brettspiel Lunes. Wer mit einer Figur genau auf einem freien Fragezeichenfeld landet, dreht hier das Rad und bekommt eine Sonderwirkung oder ein Missgeschick. Beim Drehen tickt das Rad, und jedes Ergebnis hat einen eigenen Effekt mit passendem Klang. Dunkelblaues Weltall mit Sternen, ein großes farbiges Rad mit Mond in der Mitte, daneben das Ergebnis.">
+<meta name="theme-color" content="#0A1636">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lunes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0A1636;--deep:#060D24;--ink:#EAF0FF;--sub:#B9C8EC;--line:#2A3F7A;--moon:#ECE7D8;--gold:#F4D37A;--bad:#FF6B7A}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;margin:0}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#sky{position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 45% at 15% 20%,#2F5BC444,transparent 70%),radial-gradient(55% 40% at 90% 85%,#3346B044,transparent 70%),var(--bg)}
+#sky svg{width:100%;height:100%}
+main{max-width:1100px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,4vw) max(40px,env(safe-area-inset-bottom));display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:880px){main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;padding-top:36px}}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px}
+header h1{font-size:clamp(32px,6vw,48px);letter-spacing:-.5px}
+header p{margin:0;color:var(--sub);max-width:52ch}
+#snd{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:#0E1D44;cursor:pointer;font-size:15px}
+#snd svg{width:22px;height:22px}
+#snd[aria-pressed=false]{color:var(--sub)}
+#snd[aria-pressed=false] .on,#snd[aria-pressed=true] .off{display:none}
+</style>
+<div id="sky" aria-hidden="true"><svg id="stars"></svg></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<main>
+<header>
+<h1>Lunes Glücksrad</h1>
+<p>Drehen, wenn eine Figur genau auf einem freien ?-Feld landet. Das Rad kommt zusätzlich zum Zug und kostet keine Karte.</p>
+<button id="snd" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="none"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg><span class="on">Ton an</span><span class="off">Ton aus</span></button>
+</header>
+
+<style>
+#stage{display:grid;justify-items:center;gap:18px}
+#wrap{position:relative;width:min(92vw,460px);aspect-ratio:1}
+#wheel{width:100%;height:100%;display:block;position:relative;transform:rotate(0deg);transition:transform 4.6s cubic-bezier(.12,.72,.08,1)}
+#wrap::before{content:"";position:absolute;inset:1%;border-radius:50%;box-shadow:0 18px 44px #000a}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+@keyframes shake{10%,90%{transform:translateX(-3px)}20%,80%{transform:translateX(6px)}30%,50%,70%{transform:translateX(-10px)}40%,60%{transform:translateX(10px)}}
+.shake{animation:shake .55s both}
+@keyframes suck{0%{transform:none;opacity:1}45%{transform:scale(.5) rotate(220deg);opacity:.35}100%{transform:none;opacity:1}}
+.suck{animation:suck 1.7s cubic-bezier(.55,0,.3,1)}
+@keyframes rewind{0%{transform:none}35%,55%{transform:rotate(-70deg)}100%{transform:none}}
+.rewind{animation:rewind 1.5s ease-in-out}
+@keyframes blink{0%,100%{opacity:1}15%,45%,75%{opacity:.1}30%,60%{opacity:1}}
+.blink{animation:blink 1s}
+@keyframes bump{0%{transform:none}30%{transform:scale(1.06)}100%{transform:none}}
+.bump{animation:bump .6s ease-out}
+#pointer{position:absolute;left:50%;top:-6px;width:44px;height:56px;transform:translateX(-50%);z-index:2;filter:drop-shadow(0 4px 6px #0009)}
+#spin{position:absolute;left:50%;top:50%;width:30%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:0;cursor:pointer;background:radial-gradient(circle at 38% 34%,#fffbea,var(--moon) 55%,#cfc6ad);color:#1C3A80;font:700 clamp(15px,3.6vw,20px)/1 "Space Grotesk",sans-serif;letter-spacing:.5px;box-shadow:0 0 0 6px #C9D6FF33,0 0 40px #C9D6FF55,inset -6px -8px 0 #0000001a}
+#spin:hover{box-shadow:0 0 0 8px #C9D6FF44,0 0 52px #C9D6FF77,inset -6px -8px 0 #0000001a}
+#spin:disabled{cursor:progress;opacity:.92}
+#spin small{display:block;font:500 11px Inter,sans-serif;color:#4A5A86;margin-top:4px;letter-spacing:0}
+#hint{margin:0;color:var(--sub);font-size:14px;text-align:center}
+</style>
+<section id="stage" aria-label="Glücksrad">
+<div id="wrap">
+<svg id="pointer" viewBox="0 0 44 56" aria-hidden="true"><path d="M22 54 L4 10 Q22 -2 40 10 Z" fill="#F4D37A" stroke="#0A1636" stroke-width="3" stroke-linejoin="round"/><circle cx="22" cy="16" r="5" fill="#0A1636"/></svg>
+<svg id="wheel" viewBox="-200 -200 400 400" role="img" aria-label="Glücksrad mit sieben Feldern"></svg>
+<button id="spin" type="button">Drehen<small>Leertaste</small></button>
+</div>
+<p id="hint">Tippe auf den Mond oder drücke die Leertaste.</p>
+</section>
+
+<style>
+aside{display:grid;gap:22px;align-self:center}
+#result{border-radius:22px;padding:22px;background:var(--deep);border:2px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;align-items:center;min-height:168px}
+#result .ic{grid-row:span 3;width:76px;height:76px;border-radius:50%;display:grid;place-items:center}
+#result .ic svg{width:48px;height:48px}
+#result .tag{font:600 13px Inter,sans-serif;justify-self:start;padding:2px 10px;border-radius:99px}
+#result h2{font-size:clamp(26px,4.4vw,34px)}
+#result p{margin:0;color:var(--sub)}
+#result.idle{grid-template-columns:minmax(0,1fr)}
+#result.idle .ic{display:none}
+@keyframes pop{from{transform:scale(.94);opacity:.4}to{transform:none;opacity:1}}
+#result.new{animation:pop .45s ease-out}
+</style>
+<aside>
+<div id="result" class="idle" aria-live="polite">
+<div class="ic"></div>
+<span class="tag" hidden></span>
+<h2>Bereit zum Start</h2>
+<p>Das Ergebnis erscheint hier, sobald das Rad stehen bleibt.</p>
+</div>
+</aside>
+</main>
+
+<script>
+{
+const F=[
+ {n:"Rückenwind",c:"#67D4F5",good:1,t:"Die Figur auf dem ?-Feld zieht sofort 5 Felder weiter, in eine Richtung deiner Wahl.",i:'<path d="M14 34 H58 Q74 34 74 22 Q74 12 64 12 Q56 12 55 20 M14 50 H70 Q86 50 86 62 Q86 74 74 74 Q64 74 63 66 M14 66 H44" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>'},
+ {n:"Asteroid umlenken",c:"#B79CFF",good:1,t:"Versetze einen Blocker auf ein freies Feld, aber nicht auf ein Schutzfeld.",i:'<path d="M28 30 L44 22 L60 26 L70 40 L64 56 L48 62 L32 58 L24 44 Z" fill="currentColor" fill-opacity=".35" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><path d="M74 66 Q80 86 56 88 Q36 90 26 78 M33 74 L25 79 L33 85" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'},
+ {n:"Teleportation",c:"#5EE0B8",good:1,t:"Tausche zwei beliebige Figuren auf den Ringen.",i:'<circle cx="24" cy="50" r="12" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="76" cy="50" r="12" fill="none" stroke="currentColor" stroke-width="6"/><path d="M30 28 Q50 6 70 28 M62 26 L70 28 L71 20 M70 72 Q50 94 30 72 M38 74 L30 72 L29 80" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'},
+ {n:"Houston",c:"#F4D37A",good:1,t:"Sieh dir die Karten des nächsten Gegners an und bestimme, welche er als Nächstes ausspielt.",i:'<path d="M20 58 V46 A30 30 0 0 1 80 46 V58" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="11" y="50" width="16" height="26" rx="6" fill="currentColor"/><rect x="73" y="50" width="16" height="26" rx="6" fill="currentColor"/><path d="M81 74 Q81 88 58 88" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="54" cy="88" r="6" fill="currentColor"/>'},
+ {n:"Raumpirat",c:"#FF9F5A",good:1,t:"Ziehe blind eine Karte von einem Gegner und gib ihm dafür eine deiner Karten.",i:'<path d="M30 46 A20 20 0 1 1 70 46 V58 L62 62 V70 H38 V62 L30 58 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><circle cx="41" cy="46" r="6" fill="currentColor"/><circle cx="59" cy="46" r="6" fill="currentColor"/><path d="M18 80 L82 94 M18 94 L82 80" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>'},
+ {n:"Schwarzes Loch",c:"#1A1030",good:0,w:8,t:"Die Figur auf dem ?-Feld wird eingesaugt und muss zurück in ihren Hangar.",i:'<circle cx="50" cy="50" r="16" fill="currentColor"/><path d="M50 18 A32 32 0 0 1 82 50 M50 82 A32 32 0 0 1 18 50 M74 30 A22 22 0 0 1 72 70 M26 70 A22 22 0 0 1 28 30" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>'},
+ {n:"Zeitreise",c:"#FF6B7A",good:0,t:"Dein Zug wird rückgängig gemacht: Die Figur geht zurück auf das Feld, von dem sie gestartet ist.",i:'<circle cx="50" cy="52" r="32" fill="none" stroke="currentColor" stroke-width="6"/><path d="M50 32 V52 L36 60" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 22 L22 36 L36 28" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'}
+];
+const N=F.length,$=id=>document.getElementById(id);
+// Wahrscheinlichkeiten: Schwarzes Loch fest, der Rest teilt sich den Rest gleichmäßig
+{const fix=F.filter(f=>f.w).reduce((a,f)=>a+f.w,0),free=F.filter(f=>!f.w).length;F.forEach(f=>{if(!f.w)f.w=(100-fix)/free})}
+let acc=0;F.forEach(f=>{f.a0=acc*3.6;acc+=f.w;f.a1=acc*3.6});
+const wheel=$("wheel"),btn=$("spin"),res=$("result");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ink=f=>f.good?"#0A1636":"#FFE3E7";
+let st={rot:0,last:null},busy=false;
+
+// Sterne im Hintergrund
+(()=>{let s="",r=1;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;for(let k=0;k<140;k++)s+=`<circle cx="${(rnd()*100).toFixed(2)}%" cy="${(rnd()*100).toFixed(2)}%" r="${(rnd()*1.2+.3).toFixed(2)}" fill="#fff" opacity="${(rnd()*.6+.25).toFixed(2)}"/>`;$("stars").innerHTML=s})();
+
+// Rad zeichnen
+const pt=(r,d)=>{const a=(d-90)*Math.PI/180;return[(r*Math.cos(a)).toFixed(2),(r*Math.sin(a)).toFixed(2)]};
+let g=`<circle r="198" fill="#0E1D44"/><circle r="194" fill="none" stroke="#D4E2FF" stroke-width="2"/>`;
+F.forEach((f,i)=>{
+ const a0=f.a0,a1=f.a1,[x0,y0]=pt(186,a0),[x1,y1]=pt(186,a1),m=(a0+a1)/2,narrow=a1-a0<40;
+ g+=`<path d="M0 0 L${x0} ${y0} A186 186 0 0 1 ${x1} ${y1} Z" fill="${f.c}" stroke="#0A1636" stroke-width="3"/>`;
+ if(!f.good)g+=`<path d="M0 0 L${x0} ${y0} A186 186 0 0 1 ${x1} ${y1} Z" fill="none" stroke="#FF6B7A" stroke-width="3" stroke-dasharray="6 6" transform="scale(.97)"/>`;
+ const ls=f.n.split(" "),fs=narrow?11.5:ls.length>1?12.5:(f.n.length>11?12:13.5),ys=narrow?[-160,-145]:ls.length>1?[-121,-105]:[-112];
+ g+=`<g transform="rotate(${m})"><g transform="translate(-15 ${narrow?-118:-177})" color="${ink(f)}"><svg width="${narrow?30:34}" height="${narrow?30:34}" viewBox="0 0 100 100">${f.i}</svg></g>`;
+ g+=ls.map((l,k)=>`<text x="0" y="${ys[k]}" text-anchor="middle" dominant-baseline="central" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="${fs}" fill="${ink(f)}">${esc(l)}</text>`).join("")+`</g>`;
+});
+for(const f of F){const[x,y]=pt(194,f.a0);g+=`<circle cx="${x}" cy="${y}" r="4" fill="#F4D37A"/>`}
+wheel.innerHTML=g;
+
+
+const show=(i,fresh)=>{
+ const f=F[i];
+ res.className=fresh?"new":"";
+ res.style.borderColor=f.good?f.c:"#FF6B7A";
+ res.innerHTML=`<div class="ic" style="background:${f.c};color:${ink(f)}"><svg viewBox="0 0 100 100" aria-hidden="true">${f.i}</svg></div><span class="tag" style="background:${f.good?f.c+"33":"#FF6B7A33"};color:${f.good?f.c:"#FF9AA5"}">${f.good?"Glück gehabt":"Pech gehabt"}</span><h2>${esc(f.n)}</h2><p>${esc(f.t)}</p>`;
+};
+const save=()=>{try{localStorage.setItem("lunes-rad",JSON.stringify(st))}catch(e){}};
+
+const rnd=n=>{try{const u=new Uint32Array(1);crypto.getRandomValues(u);return u[0]%n}catch(e){return Math.floor(Math.random()*n)}};
+const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+
+// Sound (Web Audio, alles synthetisch)
+let ac=null,mg=null,soundOn=true;
+try{soundOn=localStorage.getItem("lunes-ton")!=="aus"}catch(e){}
+const sndBtn=$("snd");sndBtn.setAttribute("aria-pressed",soundOn);
+sndBtn.addEventListener("click",()=>{soundOn=!soundOn;sndBtn.setAttribute("aria-pressed",soundOn);try{localStorage.setItem("lunes-ton",soundOn?"an":"aus")}catch(e){};if(soundOn){au();tone(880,0,.12,"sine",.2)}});
+const au=()=>{try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();mg=ac.createGain();mg.gain.value=.55;mg.connect(ac.destination)}if(ac.state==="suspended")ac.resume()}catch(e){ac=null}return ac};
+const tone=(f,t,d,type="sine",g=.25,f2=null,at=.01)=>{if(!soundOn||!ac)return;const t0=ac.currentTime+t,o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+d);v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(g,t0+at);v.gain.exponentialRampToValueAtTime(.0001,t0+d);o.connect(v);v.connect(mg);o.start(t0);o.stop(t0+d+.05)};
+let nb=null;const noise=(t,d,g=.2,ft="bandpass",f1=800,f2=null,q=1)=>{if(!soundOn||!ac)return;if(!nb){nb=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const c=nb.getChannelData(0);for(let k=0;k<c.length;k++)c[k]=Math.random()*2-1}const t0=ac.currentTime+t,s=ac.createBufferSource(),fl=ac.createBiquadFilter(),v=ac.createGain();s.buffer=nb;s.loop=true;fl.type=ft;fl.Q.value=q;fl.frequency.setValueAtTime(f1,t0);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t0+d);v.gain.setValueAtTime(0,t0);v.gain.linearRampToValueAtTime(g,t0+d*.25);v.gain.exponentialRampToValueAtTime(.0001,t0+d);s.connect(fl);fl.connect(v);v.connect(mg);s.start(t0);s.stop(t0+d+.05)};
+const tick=()=>{tone(1900,0,.035,"square",.07);noise(0,.03,.12,"highpass",3000)};
+const chime=(base,t=0)=>[0,4,7,12].forEach((n,k)=>tone(base*2**(n/12),t+k*.07,.5,"triangle",.18));
+const womp=()=>{tone(220,0,.35,"sawtooth",.12,180);tone(165,.32,.6,"sawtooth",.12,110)};
+const SND={
+ "Rückenwind":()=>{noise(0,1.1,.35,"bandpass",300,3000,.8);chime(523,.35)},
+ "Asteroid umlenken":()=>{noise(0,1.3,.45,"lowpass",200,1400,1);tone(70,0,1.2,"sine",.35,45);tone(90,1,.4,"sine",.4,40);chime(392,.9)},
+ "Teleportation":()=>{for(let k=0;k<3;k++)tone(300,k*.12,.7,"sine",.15,2400);tone(1200,.55,.5,"sine",.12,600);noise(.05,.8,.12,"highpass",4000,9000);chime(659,.75)},
+ "Houston":()=>{tone(2525,0,.25,"sine",.18);noise(.25,.5,.18,"bandpass",1800,1800,.6);tone(2475,.8,.25,"sine",.18);chime(587,1.05)},
+ "Raumpirat":()=>{for(let k=0;k<7;k++)noise(k*.07,.06,.25,"bandpass",2500+k*150,null,2);[523,494,440,392].forEach((f,k)=>tone(f,.5+k*.11,.18,"square",.09));tone(523,.95,.35,"square",.1)},
+ "Schwarzes Loch":()=>{tone(220,0,1.7,"sine",.4,28);tone(110,0,1.7,"sawtooth",.08,20);noise(0,1.6,.35,"lowpass",3000,80,1);setTimeout(womp,1500)},
+ "Zeitreise":()=>{for(let k=0;k<8;k++)tone(k%2?900:1300,k*.12,.05,"square",.08);tone(1600,0,1.2,"sine",.15,200);setTimeout(womp,1300)}
+};
+const sndFor=i=>{if(!soundOn||!ac)return;try{(SND[F[i].n]||(()=>F[i].good?chime(523):womp()))()}catch(e){}};
+// Ticken beim Drehen: jedes Mal, wenn eine Feldgrenze am Zeiger vorbeizieht
+let tickRun=0;
+const segAt=rot=>{const a=((-rot)%360+360)%360;return F.findIndex(f=>a>=f.a0&&a<f.a1)};
+const startTicks=()=>{if(!soundOn||!ac||reduce.matches)return;const id=++tickRun;let last=null;const step=()=>{if(id!==tickRun)return;const m=getComputedStyle(wheel).transform;if(m&&m!=="none"){const v=m.match(/matrix\(([^)]+)\)/);if(v){const[a,b]=v[1].split(",").map(Number),deg=Math.atan2(b,a)*180/Math.PI,sg=segAt(deg);if(last!==null&&sg!==last)tick();last=sg}}if(busy)requestAnimationFrame(step)};requestAnimationFrame(step)};
+const spin=()=>{
+ if(busy)return;busy=true;btn.disabled=true;au();noise(0,.6,.18,"bandpass",400,2200,.7);
+ let r=rnd(100000)/1000,i=0;while(i<N-1&&r>=F[i].w){r-=F[i].w;i++}
+ const f=F[i],jit=(rnd(1000)/1000-.5)*(f.a1-f.a0)*.7;
+ const target=-((f.a0+f.a1)/2)+jit;
+ const base=st.rot-(st.rot%360);
+ let next=base+360*6+(((target%360)+360)%360);
+ if(next-st.rot<360*4)next+=360;
+ st.rot=next;
+ wheel.style.transform=`rotate(${st.rot}deg)`;
+ startTicks();
+ $("hint").textContent="Das Rad dreht sich …";
+ setTimeout(()=>{
+  busy=false;btn.disabled=false;
+  st.last=i;
+  show(i,true);save();fxFor(i);sndFor(i);
+  $("hint").textContent="Tippe auf den Mond oder drücke die Leertaste.";
+  try{navigator.vibrate&&navigator.vibrate(F[i].good?60:[80,60,80])}catch(e){}
+  window.claude?.hot?.snapshot?.(()=>st);
+ },reduce.matches?50:4700);
+};
+
+// Effekte, wenn das Rad steht
+const cv=$("fx"),cx=cv.getContext("2d"),wrapEl=$("wrap");
+let parts=[],fxRun=false,dark=0,darkT=0;
+const fit=()=>{const d=devicePixelRatio||1;cv.width=innerWidth*d;cv.height=innerHeight*d;cx.setTransform(d,0,0,d,0,0)};
+fit();const ro=new ResizeObserver(fit);ro.observe(document.documentElement);
+const R=(a,b)=>a+Math.random()*(b-a);
+const star=(x,y,r,rot,c,al)=>{cx.save();cx.translate(x,y);cx.rotate(rot);cx.globalAlpha=al;cx.fillStyle=c;cx.beginPath();for(let k=0;k<8;k++){const rr=k%2?r*.32:r,a=k*Math.PI/4;cx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}cx.fill();cx.restore()};
+const ctr=()=>{const b=wrapEl.getBoundingClientRect();return[b.left+b.width/2,b.top+b.height/2,b.width/2]};
+const loop=()=>{
+ cx.clearRect(0,0,innerWidth,innerHeight);
+ if(dark>0){const[x,y,r]=ctr(),gr=cx.createRadialGradient(x,y,r*.2,x,y,Math.max(innerWidth,innerHeight));gr.addColorStop(0,"rgba(0,0,0,0)");gr.addColorStop(.25,`rgba(2,0,10,${dark*.6})`);gr.addColorStop(1,`rgba(2,0,10,${dark*.9})`);cx.fillStyle=gr;cx.fillRect(0,0,innerWidth,innerHeight);darkT--;if(darkT<0)dark=Math.max(0,dark-.03)}
+ parts=parts.filter(p=>p.t<p.life);
+ for(const p of parts){p.t++;p.step(p);}
+ if(parts.length||dark>0)requestAnimationFrame(loop);else{fxRun=false;cx.clearRect(0,0,innerWidth,innerHeight)}
+};
+const go=()=>{if(!fxRun){fxRun=true;requestAnimationFrame(loop)}};
+const add=p=>{p.t=0;parts.push(p)};
+const css=c=>{wrapEl.classList.remove("shake","suck","rewind","blink","bump");void wrapEl.offsetWidth;wrapEl.classList.add(c);setTimeout(()=>wrapEl.classList.remove(c),1800)};
+// Sternenregen aus der Mitte (bei jedem Glück)
+const burst=(c,n=46)=>{const[x,y,r]=ctr();for(let k=0;k<n;k++){const a=R(0,6.283),v=R(3,9);add({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,rot:R(0,6),vr:R(-.2,.2),s:R(4,9),life:R(50,80),c:k%3?c:"#FFF6D8",step:p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.18;p.vx*=.985;p.rot+=p.vr;star(p.x,p.y,p.s,p.rot,p.c,1-p.t/p.life)}})}};
+const FX={
+ "Rückenwind":c=>{burst(c,30);for(let k=0;k<34;k++){const y=R(0,innerHeight),sp=R(14,26),len=R(60,180);add({x:R(-400,-20),y,life:90,step:p=>{p.x+=sp;cx.globalAlpha=.75;cx.strokeStyle=c;cx.lineWidth=2.5;cx.lineCap="round";cx.beginPath();cx.moveTo(p.x-len,p.y);cx.lineTo(p.x,p.y);cx.stroke();cx.globalAlpha=1}})};css("bump")},
+ "Asteroid umlenken":c=>{burst(c,24);const w=innerWidth,h=innerHeight,pts=[];for(let k=0;k<9;k++)pts.push(R(.75,1.1));add({life:110,step:p=>{const u=p.t/p.life,x=-60+(w+120)*u,y=h*.25+Math.sin(u*Math.PI)*h*.35;p.tr=(p.tr||[]);p.tr.push([x,y]);if(p.tr.length>22)p.tr.shift();p.tr.forEach(([tx,ty],k)=>{cx.globalAlpha=k/22*.5;cx.fillStyle=c;cx.beginPath();cx.arc(tx,ty,k*.9,0,6.283);cx.fill()});cx.globalAlpha=1;cx.save();cx.translate(x,y);cx.rotate(u*9);cx.fillStyle="#6D6880";cx.strokeStyle=c;cx.lineWidth=3;cx.beginPath();pts.forEach((m,k)=>{const a=k/9*6.283;cx.lineTo(Math.cos(a)*30*m,Math.sin(a)*30*m)});cx.closePath();cx.fill();cx.stroke();cx.fillStyle="#4B4A5A";cx.beginPath();cx.arc(-8,-6,6,0,6.283);cx.arc(9,8,4,0,6.283);cx.fill();cx.restore()}});css("bump")},
+ "Teleportation":c=>{const[x,y,r]=ctr();for(let k=0;k<60;k++){const a=R(0,6.283),d=R(r*.9,r*1.6),sp=R(.04,.07);add({a,d,life:70,step:p=>{const u=p.t/p.life,dd=u<.5?d*(1-u*1.8):d*(u-.5)*2.2,aa=p.a+u*6;star(x+Math.cos(aa)*dd,y+Math.sin(aa)*dd,4,aa,k%2?c:"#FFFFFF",1-Math.abs(u-.5))}})}for(let k=0;k<3;k++)add({life:60+k*12,step:p=>{const u=p.t/p.life;cx.globalAlpha=1-u;cx.strokeStyle=c;cx.lineWidth=4;cx.beginPath();cx.arc(x,y,r*.3+u*r*1.4,0,6.283);cx.stroke();cx.globalAlpha=1}});css("blink")},
+ "Houston":c=>{burst(c,24);const[x,y,r]=ctr();for(let k=0;k<5;k++)add({life:80,d:k*14,step:p=>{const u=Math.max(0,(p.t-p.d)/(p.life-p.d));if(!u)return;cx.globalAlpha=(1-u)*.9;cx.strokeStyle=c;cx.lineWidth=5;for(const s of[-1,1]){cx.beginPath();cx.arc(x,y,r*.35+u*r*1.5,s>0?-.6:Math.PI-.6,s>0?.6:Math.PI+.6);cx.stroke()}cx.globalAlpha=1}});css("bump")},
+ "Raumpirat":c=>{burst(c,24);for(let k=0;k<26;k++){add({x:R(0,innerWidth),y:R(-300,-20),vy:R(3,6),rot:R(0,6),vr:R(-.12,.12),sw:R(0,6),life:150,step:p=>{p.y+=p.vy;p.rot+=p.vr;p.sw+=.05;const x=p.x+Math.sin(p.sw)*30;cx.save();cx.translate(x,p.y);cx.rotate(p.rot);cx.globalAlpha=1-p.t/p.life*.6;cx.fillStyle="#0A1636";cx.strokeStyle=c;cx.lineWidth=2;cx.beginPath();cx.rect(-12,-17,24,34);cx.fill();cx.stroke();cx.fillStyle=c;cx.beginPath();cx.arc(0,0,4,0,6.283);cx.fill();cx.restore();cx.globalAlpha=1}})}css("bump")},
+ "Schwarzes Loch":c=>{const[x,y,r]=ctr();dark=1;darkT=70;for(let k=0;k<90;k++){const a=R(0,6.283),d=R(r*1.2,Math.max(innerWidth,innerHeight)*.7);add({a,d,life:R(60,100),step:p=>{const u=p.t/p.life,dd=p.d*(1-u)**1.6,aa=p.a+u*5;cx.globalAlpha=Math.min(1,u*3)*(1-u*.3);cx.fillStyle=k%4?"#C9B8FF":"#FFFFFF";cx.beginPath();cx.arc(x+Math.cos(aa)*dd,y+Math.sin(aa)*dd,R(1,2.4),0,6.283);cx.fill();cx.globalAlpha=1}})}css("suck")},
+ "Zeitreise":c=>{const[x,y,r]=ctr();css("rewind");for(let k=0;k<3;k++)add({life:90,d:k*10,step:p=>{const u=Math.max(0,(p.t-p.d)/(p.life-p.d));cx.globalAlpha=(1-u)*.8;cx.strokeStyle=c;cx.lineWidth=4;cx.setLineDash([14,12]);cx.lineDashOffset=p.t*3;cx.beginPath();cx.arc(x,y,r*(1.5-u*1.1),0,6.283);cx.stroke();cx.setLineDash([]);cx.globalAlpha=1}});add({life:90,step:p=>{const u=p.t/p.life;cx.save();cx.translate(x,y);cx.globalAlpha=Math.sin(u*Math.PI)*.9;cx.strokeStyle="#FFE3E7";cx.lineWidth=6;cx.lineCap="round";cx.beginPath();cx.moveTo(0,0);cx.lineTo(Math.cos(-u*12-1.57)*r*.9,Math.sin(-u*12-1.57)*r*.9);cx.stroke();cx.restore();cx.globalAlpha=1}});setTimeout(()=>css("shake"),1500)}
+};
+const fxFor=i=>{if(reduce.matches)return;const f=F[i];try{(FX[f.n]||(()=>burst(f.c)))(f.c);go()}catch(e){}};
+btn.addEventListener("click",spin);
+addEventListener("keydown",e=>{if(e.code==="Space"&&e.target===document.body){e.preventDefault();spin()}});
+
+const start=d=>{
+ let s=d&&"rot" in d?d:null;
+ if(!s){try{s=JSON.parse(localStorage.getItem("lunes-rad")||"null")}catch(e){}}
+ if(s){st.rot=+s.rot||0;st.last=F[s.last]?s.last:null}
+ wheel.style.transition="none";wheel.style.transform=`rotate(${st.rot}deg)`;wheel.getBoundingClientRect();wheel.style.transition="";
+ if(st.last!=null)show(st.last,false);
+ window.claude?.hot?.snapshot?.(()=>st);
+};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+<script>
+// Offline-Speicher aktivieren (nur auf einer echten Webadresse, nicht als lokale Datei)
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
